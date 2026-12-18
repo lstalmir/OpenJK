@@ -836,11 +836,11 @@ void CDynamicGeometryBuilder::endGeometry() {
 
 void CDynamicGeometryBuilder::uploadGeometry() {
 	if( uploadIndexCount > 0 ) {
-		VK_UploadBuffer( &curr->vertexBuffer->b, (const byte *)indexes, indexOffset * sizeof( *indexes ), 0 );
+		VK_UploadBuffer( curr->vertexBuffer->b, (const byte *)indexes, indexOffset * sizeof( *indexes ), 0 );
 		uploadIndexCount = 0;
 	}
 	if( uploadVertexCount > 0 ) {
-		VK_UploadBuffer( &curr->vertexBuffer->b, (const byte *)vertexes, uploadVertexCount * sizeof( *vertexes ), curr->vertexBuffer->vertexOffset );
+		VK_UploadBuffer( curr->vertexBuffer->b, (const byte *)vertexes, uploadVertexCount * sizeof( *vertexes ), curr->vertexBuffer->vertexOffset );
 		uploadVertexCount = 0;
 	}
 }

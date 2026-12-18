@@ -3698,7 +3698,7 @@ qboolean R_LoadMDXM( model_t *mod, void *buffer, const char *mod_name, qboolean 
 
 			piBoneReferences = (int *)( (byte *)surf + surf->ofsBoneReferences );
 
-			byte *uploadData = (byte *)VK_BeginUploadBuffer( &trsurf->vertexBuffer->b, trsurf->vertexBuffer->b.size, 0 );
+			byte *uploadData = (byte *)VK_BeginUploadBuffer( trsurf->vertexBuffer->b, trsurf->vertexBuffer->b->size, 0 );
 			verts	= (tr_shader::vertex_t *)( uploadData + trsurf->vertexBuffer->vertexOffset );
 			indexes = (trIndex_t *)( uploadData + trsurf->vertexBuffer->indexOffset );
 

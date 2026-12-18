@@ -122,27 +122,30 @@ typedef struct dlight_s {
 	vec3_t	transformed;		// origin in local coordinate system
 } dlight_t;
 
+typedef int buffer_ref_t;
 typedef struct buffer_s {
-	int					size;
-
+	buffer_ref_t		ref;
 	memtag_t			memtag;
+
+	int					size;
+	VkMemoryPropertyFlags memoryPropertyFlags;
 
 	VkBuffer			buf;
 
 	VmaAllocation		allocation;
 	VmaAllocationInfo	allocationInfo;
 
-	VkMemoryPropertyFlags memoryPropertyFlags;
-
 } buffer_t;
 
+typedef int image_ref_t;
 typedef struct image_s {
+	image_ref_t			ref;
+	memtag_t			memtag;
+
 	name_t				imgName;				// game path, including extension
 	int					frameUsed;				// for texture usage in frame statistics
 	word				width, height;			// source image
 	
-	memtag_t			memtag;
-
 	VkImage				tex;
 	VkImageView			texview;
 
@@ -202,7 +205,7 @@ typedef struct {
 } frameBuffer_t;
 
 typedef struct {
-	buffer_t	b;
+	buffer_t	*b;
 
 	int			vertexOffset;
 	int			indexOffset;

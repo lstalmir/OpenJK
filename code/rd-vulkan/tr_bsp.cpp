@@ -400,7 +400,7 @@ static void ParseFace( dsurface_t *ds, mapVert_t *verts, msurface_t *surf, int *
 	// allocate vertex buffer
 	cv->vertexBuffer = R_CreateVertexBuffer( numPoints, numIndexes );
 
-	byte				*uploadData = (byte *)VK_BeginUploadBuffer( &cv->vertexBuffer->b, cv->vertexBuffer->b.size, 0 );
+	byte				*uploadData = (byte *)VK_BeginUploadBuffer( cv->vertexBuffer->b, cv->vertexBuffer->b->size, 0 );
 	trIndex_t			*cvIndexes = (trIndex_t *)(uploadData + cv->vertexBuffer->indexOffset);
 	tr_shader::vertex_t *cvVertexes = (tr_shader::vertex_t *)( uploadData + cv->vertexBuffer->vertexOffset );
 
@@ -526,8 +526,8 @@ static void ParseMesh( dsurface_t *ds, mapVert_t *verts, msurface_t *surf, world
 		numPoints * 6 );
 
 	byte *uploadData = (byte *)VK_BeginUploadBuffer(
-		&grid->vertexBuffer->b,
-		grid->vertexBuffer->b.size,
+		grid->vertexBuffer->b,
+		grid->vertexBuffer->b->size,
 		0 );
 
 #ifndef NDEBUG
@@ -634,8 +634,8 @@ static void ParseTriSurf( dsurface_t *ds, mapVert_t *verts, msurface_t *surf, in
 	verts += LittleLong( ds->firstVert );
 
 	byte *uploadData = (byte *)VK_BeginUploadBuffer(
-		&tri->vertexBuffer->b,
-		tri->vertexBuffer->b.size,
+		tri->vertexBuffer->b,
+		tri->vertexBuffer->b->size,
 		0 );
 	
 	trIndex_t			*tri_indexes = (trIndex_t *)( uploadData + tri->vertexBuffer->indexOffset );

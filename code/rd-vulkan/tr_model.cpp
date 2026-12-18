@@ -1008,7 +1008,7 @@ static qboolean R_LoadMD3 (model_t *mod, int lod, void *buffer, const char *mod_
 		// allocate buffers
 		trsurf->vertexBuffer = R_CreateVertexBuffer( surf->numVerts * surf->numFrames, surf->numTriangles * 3, 0, TAG_MODEL_MD3 );
 
-		byte *uploadData = (byte *)VK_BeginUploadBuffer( &trsurf->vertexBuffer->b, trsurf->vertexBuffer->b.size, 0 );
+		byte *uploadData = (byte *)VK_BeginUploadBuffer( trsurf->vertexBuffer->b, trsurf->vertexBuffer->b->size, 0 );
 		verts	= (tr_shader::vertex_t *)( uploadData + trsurf->vertexBuffer->vertexOffset );
 		indexes = (trIndex_t *)( uploadData + trsurf->vertexBuffer->indexOffset );
 

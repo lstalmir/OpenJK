@@ -289,9 +289,10 @@ void VK_EndUploadBuffer() {
 	VK_EndUpload();
 }
 
-typedef std::set<buffer_t *> AllocatedBuffers_t;
+typedef std::map<buffer_ref_t, buffer_t> AllocatedBuffers_t;
 AllocatedBuffers_t AllocatedBuffers;
 AllocatedBuffers_t::iterator itAllocatedBuffers;
+buffer_ref_t iNextBufferRef = 1;
 
 int R_Buffers_StartIteration( void ) {
 	itAllocatedBuffers = AllocatedBuffers.begin();
@@ -302,7 +303,7 @@ buffer_t *R_Buffers_GetNextIteration( void ) {
 	if( itAllocatedBuffers == AllocatedBuffers.end() )
 		return NULL;
 
-	buffer_t *pBuffer = ( *itAllocatedBuffers );
+	buffer_t *pBuffer = &itAllocatedBuffers->second;
 	++itAllocatedBuffers;
 	return pBuffer;
 }
@@ -319,7 +320,6 @@ static void R_Buffers_DeleteBufferContents( buffer_t *buffer ) {
 	assert( buffer ); // should never be called with NULL
 	if( buffer ) {
 		VK_DeleteBufferContents( buffer );
-		R_Free( buffer );
 	}
 }
 
@@ -327,10 +327,9 @@ static void R_Buffers_DeleteBufferContents( buffer_t *buffer ) {
 //
 void R_Buffers_DeleteBuffer( buffer_t *buffer ) {
 	// Even though we supply the buffer handle, we need to get the corresponding iterator entry...
-	//
-	AllocatedBuffers_t::iterator itBuffer = AllocatedBuffers.find( buffer );
+	AllocatedBuffers_t::iterator itBuffer = AllocatedBuffers.find( buffer->ref );
 	if( itBuffer != AllocatedBuffers.end() ) {
-		R_Buffers_DeleteBufferContents( *itBuffer );
+		R_Buffers_DeleteBufferContents( &itBuffer->second );
 		AllocatedBuffers.erase( itBuffer );
 	}
 	else {
@@ -343,7 +342,7 @@ void R_Buffers_DeleteBuffer( buffer_t *buffer ) {
 void R_Buffers_Clear( memtag_t tag ) {
 	auto iter = AllocatedBuffers.begin();
 	while( iter != AllocatedBuffers.end() ) {
-        buffer_t* buffer = *iter;
+		buffer_t* buffer = &iter->second;
 		if( tag == TAG_ALL || tag == buffer->memtag ) {
 			R_Buffers_DeleteBufferContents( buffer );
 			iter = AllocatedBuffers.erase( iter );
@@ -353,20 +352,19 @@ void R_Buffers_Clear( memtag_t tag ) {
 }
 
 void RE_RegisterBuffers_Info_f( void ) {
-	image_t *pImage = NULL;
-	int iImage = 0;
-	int iTexels = 0;
+	buffer_t *pBuffer = NULL;
+	int iBuffer = 0;
+	int iBytes = 0;
 
-	int iNumImages = R_Images_StartIteration();
-	while( ( pImage = R_Images_GetNextIteration() ) != NULL ) {
-		ri.Printf( PRINT_ALL, "%d: (%4dx%4dy) \"%s\"", iImage, pImage->width, pImage->height, pImage->imgName );
-		ri.Printf( PRINT_ALL, ", levused %d", pImage->iLastLevelUsedOn );
+	int iNumBuffers = R_Buffers_StartIteration();
+	while( ( pBuffer = R_Buffers_GetNextIteration() ) != NULL ) {
+		ri.Printf( PRINT_ALL, "%d: %4dx", iBuffer, pBuffer->size );
 		ri.Printf( PRINT_ALL, "\n" );
 
-		iTexels += pImage->width * pImage->height;
-		iImage++;
+		iBytes += pBuffer->size;
+		iBuffer++;
 	}
-	ri.Printf( PRINT_ALL, "%d Images. %d (%.2fMB) texels total, (not including mipmaps)\n", iNumImages, iTexels, (float)iTexels / 1024.0f / 1024.0f );
+	ri.Printf( PRINT_ALL, "%d Buffers. %.2fMB total\n", iNumBuffers, (float)iBytes / 1024.0f / 1024.0f );
 	ri.Printf( PRINT_DEVELOPER, "RE_RegisterMedia_GetLevel(): %d", RE_RegisterMedia_GetLevel() );
 }
 
@@ -380,8 +378,17 @@ This is the only way any buffer_t are created
 buffer_t *R_CreateBuffer( int size, VkBufferUsageFlags usage, VkMemoryPropertyFlags requiredFlags, memtag_t tag ) {
 	VkResult res;
 	buffer_t *buffer;
+	buffer_ref_t bufferRef;
 
-	buffer = (buffer_t *)R_Malloc( sizeof( buffer_t ), tag, qtrue );
+	bufferRef = iNextBufferRef++;
+
+	auto emplaced = AllocatedBuffers.emplace( bufferRef, buffer_t{ bufferRef } );
+	if( !emplaced.second ) {
+		Com_Error( ERR_FATAL, "R_CreateBuffer: duplicate buffer ref entry (ref = %d)\n",
+			emplaced.first->first );
+	}
+
+	buffer = &emplaced.first->second;
 	buffer->size = size;
 	buffer->memtag = tag;
 
@@ -414,8 +421,6 @@ buffer_t *R_CreateBuffer( int size, VkBufferUsageFlags usage, VkMemoryPropertyFl
 	// get memory property flags of the allocation
 	vmaGetMemoryTypeProperties( vkState.allocator, buffer->allocationInfo.memoryType, &buffer->memoryPropertyFlags );
 
-	AllocatedBuffers.insert( buffer );
-
 	return buffer;
 }
 
@@ -427,47 +432,22 @@ This is the only way any vertexBuffer_t are created
 ================
 */
 vertexBuffer_t *R_CreateVertexBuffer( int numVertexes, int numIndexes, int indexOffset, memtag_t tag ) {
-	VkResult res;
 	vertexBuffer_t *buffer;
 
+	int size = indexOffset +
+		   sizeof( tr_shader::vertex_t ) * numVertexes +
+		   sizeof( trIndex_t ) * numIndexes;
+
 	buffer = (vertexBuffer_t *)R_Malloc( sizeof( vertexBuffer_t ), tag, qtrue );
-	buffer->b.size = indexOffset +
-					 sizeof( tr_shader::vertex_t ) * numVertexes +
-					 sizeof( trIndex_t ) * numIndexes;
-	buffer->b.memtag = tag;
-
-	VkBufferCreateInfo bufferCreateInfo = {};
-	bufferCreateInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	bufferCreateInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-	bufferCreateInfo.size = (VkDeviceSize)buffer->b.size;
-
-	VmaAllocationCreateInfo allocationCreateInfo = {};
-	allocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
-
-	res = vmaCreateBuffer(
-		vkState.allocator,
-		&bufferCreateInfo,
-		&allocationCreateInfo,
-		&buffer->b.buf,
-		&buffer->b.allocation,
-		&buffer->b.allocationInfo );
-
-	if( res != VK_SUCCESS ) {
-		Com_Error( ERR_FATAL, "R_CreateBuffer: failed to allocate buffer with size = %llu (%d)\n",
-			bufferCreateInfo.size, res );
-	}
-
-	// get memory property flags of the allocation
-	vmaGetMemoryTypeProperties( vkState.allocator, buffer->b.allocationInfo.memoryType, &buffer->b.memoryPropertyFlags );
+	buffer->b = R_CreateBuffer( size,
+		VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, tag );
 
 	// fill vertex info
 	buffer->numVertexes = numVertexes;
 	buffer->numIndexes = numIndexes;
 	buffer->indexOffset = indexOffset;
 	buffer->vertexOffset = indexOffset + sizeof( trIndex_t ) * numIndexes;
-
-	static_assert( offsetof( vertexBuffer_t, b ) == 0 );
-	AllocatedBuffers.insert( &buffer->b );
 
 	return buffer;
 }
@@ -484,7 +464,7 @@ static void R_CreateSkybox( void ) {
 	// allocate a vertex buffer
 	tres.skyboxVertexBuffer = R_CreateVertexBuffer( 24, 36 );
 
-	byte *uploadData = (byte *)VK_BeginUploadBuffer( &tres.skyboxVertexBuffer->b, tres.skyboxVertexBuffer->b.size, 0 );
+	byte *uploadData = (byte *)VK_BeginUploadBuffer( tres.skyboxVertexBuffer->b, tres.skyboxVertexBuffer->b->size, 0 );
 	vertexes = (tr_shader::vertex_t *)( uploadData + tres.skyboxVertexBuffer->vertexOffset );
 	indexes = (trIndex_t *)( uploadData + tres.skyboxVertexBuffer->indexOffset );
 

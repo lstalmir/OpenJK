@@ -57,7 +57,7 @@ static void RB_DrawSky( void ) {
 
 	VK_BindImage( backEnd.skyOuterbox, 0 );
 
-	vertexBuffer = tres.skyboxVertexBuffer->b.buf;
+	vertexBuffer = tres.skyboxVertexBuffer->b->buf;
 	vertexOffset = (VkDeviceSize)tres.skyboxVertexBuffer->vertexOffset;
 	indexOffset = (VkDeviceSize)tres.skyboxVertexBuffer->indexOffset;
 

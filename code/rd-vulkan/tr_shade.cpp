@@ -108,7 +108,7 @@ static void R_DrawElements( shaderCommands_t *input, shaderStage_t *stage, int s
 		state = stateBits | draw->stateBits;
 
 		for( j = 0; j < draw->numVertexBuffers; ++j ) {
-			vertexBuffers[j] = draw->vertexBuffers[j]->b.buf;
+			vertexBuffers[j] = draw->vertexBuffers[j]->b->buf;
 			vertexOffsets[j] = (VkDeviceSize)draw->vertexOffsets[j];
 		}
 		indexOffset = (VkDeviceSize)draw->indexOffset;
