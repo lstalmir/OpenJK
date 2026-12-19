@@ -182,6 +182,7 @@ pip-log.txt
 ## clangd
 #############
 .clangd
+compile_commands.json
 
 #############
 ## CLion
@@ -189,6 +190,8 @@ pip-log.txt
 .idea
 
 #############
-## CMake
+## CMake Builds
 #############
+[Bb]uild*/
+cmake-build-*
 cmake_build/
