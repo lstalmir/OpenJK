@@ -253,9 +253,6 @@ void R_Splash() {
 	}
 
 	else {
-		const int width = 640;
-		const int height = 480;
-
 		VkImageBlit blitRegion = {};
 
 		blitRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -266,8 +263,8 @@ void R_Splash() {
 
 		blitRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		blitRegion.dstSubresource.layerCount = 1;
-		blitRegion.dstOffsets[1].x = width;
-		blitRegion.dstOffsets[1].y = height;
+		blitRegion.dstOffsets[1].x = SCREEN_WIDTH;
+		blitRegion.dstOffsets[1].y = SCREEN_HEIGHT;
 		blitRegion.dstOffsets[1].z = 1;
 
 		VK_SetImageLayout( image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT );

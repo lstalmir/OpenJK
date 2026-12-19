@@ -113,8 +113,8 @@ void RE_StretchRaw( int x, int y, int w, int h, int cols, int rows, const byte *
 	VK_SetImageLayout( frameBufferImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT );
 
 	// convert the screen coordinates. x,y,w,h are normalized to 640x480
-	xscale = ( frameBufferImage->width / 640.f );
-	yscale = ( frameBufferImage->height / 480.f );
+	xscale = ( frameBufferImage->width / (float)( SCREEN_WIDTH ) );
+	yscale = ( frameBufferImage->height / (float)( SCREEN_HEIGHT ) );
 
 	// blit the the uploaded image on the screen
 	VkImageBlit imageBlit = {};

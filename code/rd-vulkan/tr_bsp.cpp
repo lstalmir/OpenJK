@@ -532,7 +532,7 @@ static void ParseMesh( dsurface_t *ds, mapVert_t *verts, msurface_t *surf, world
 
 #ifndef NDEBUG
 	// fill vertex buffer with 0xCD for debugging purposes
-	memset( uploadData, 0xCD, grid->vertexBuffer->b.size );
+	memset( uploadData, 0xCD, grid->vertexBuffer->b->size );
 #endif
 
 	trIndex_t *grid_indexes = (trIndex_t *)( uploadData + grid->vertexBuffer->indexOffset );
