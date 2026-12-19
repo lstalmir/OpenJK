@@ -663,6 +663,88 @@ static void VK_GenerateMipMaps( image_t *im ) {
 }
 
 /*
+===============
+R_FlipTextureH
+
+Flip image horizontally
+===============
+*/
+static void R_FlipTextureH( byte *data, int size ) {
+	int stride;
+	int x, y, i;
+	byte *src, *dst;
+
+	stride = size * 4;
+
+	for( y = 0; y < size; ++y ) {
+		for( x = 0; x < size / 2; ++x ) {
+			src = data + ( y * stride ) + ( x * 4 );
+			dst = data + ( ( y + 1 ) * stride ) - ( ( x + 1 ) * 4 );
+			if( src == dst )
+				break;
+
+			for( i = 0; i < 4; ++i ) {
+				src[i] ^= dst[i];
+				dst[i] ^= src[i];
+				src[i] ^= dst[i];
+			}
+		}
+	}
+}
+
+static void R_FlipTextureV( byte *data, int size ) {
+	int stride, y;
+	byte *src, *dst, *tmp;
+
+	stride = size * 4;
+	tmp = (byte *)R_Malloc( stride, TAG_TEMP_WORKSPACE );
+
+	for( y = 0; y < size / 2; ++y ) {
+		src = data + ( y * stride );
+		dst = data + ( ( size - 1 - y ) * stride );
+		if( src == dst )
+			break;
+
+		memcpy( tmp, src, stride );
+		memcpy( src, dst, stride );
+		memcpy( dst, tmp, stride );
+	}
+
+	R_Free( tmp );
+}
+
+static void R_FlipTextureDiag( byte *data, int size ) {
+	int stride, x, y, i;
+	byte *src, *dst;
+
+	stride = size * 4;
+
+	for( y = 0; y < size; ++y ) {
+		for( x = 0; x < y; ++x ) {
+			src = data + ( y * stride ) + ( x * 4 );
+			dst = data + ( x * stride ) + ( y * 4 );
+
+			for( i = 0; i < 4; ++i ) {
+				src[i] ^= dst[i];
+				dst[i] ^= src[i];
+				src[i] ^= dst[i];
+			}
+		}
+	}
+}
+
+static void R_RotateTextureRight( byte *data, int size ) {
+	R_FlipTextureV( data, size );
+	R_FlipTextureDiag( data, size );
+}
+
+static void R_RotateTextureLeft( byte *data, int size ) {
+	R_FlipTextureH( data, size );
+	R_FlipTextureDiag( data, size );
+}
+
+
+/*
 ==================
 R_BlendOverTexture
 
@@ -1702,6 +1784,11 @@ image_t *R_FindImageCubeFile( const char *name, qboolean mipmap, qboolean allowP
 			Com_Error( ERR_DROP, "R_FindImageCubeFile: \"%s\" is not square\n", pathname );
 		}
 	}
+
+	//
+	// top pic has to be rotated to match the Vk coordinate system
+	//
+	R_RotateTextureLeft( pics[2], sizes[2] );
 
 	image = R_CreateImageCube( (char *)name, pics, sizes, VK_FORMAT_B8G8R8A8_UNORM, mipmap, allowPicmip, allowTC, wrapClampMode );
 	for( i = 0; i < 6; i++ ) {
