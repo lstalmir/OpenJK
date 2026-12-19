@@ -96,10 +96,12 @@ if(BuildSPRdVulkan OR BuildJK2SPRdVulkan)
 
 	# shader files
 	set(SPRDVulkanShaderFiles
+		"${SPDir}/rd-vulkan/shaders/fxaa3_11.hlsl"
 		"${SPDir}/rd-vulkan/shaders/tr_common.hlsl"
 		"${SPDir}/rd-vulkan/shaders/tr_blur.hlsl"
 		"${SPDir}/rd-vulkan/shaders/tr_blur_combine.hlsl"
 		"${SPDir}/rd-vulkan/shaders/tr_dissolve.hlsl"
+		"${SPDir}/rd-vulkan/shaders/tr_fxaa.hlsl"
 		"${SPDir}/rd-vulkan/shaders/tr_noise.hlsl"
 		"${SPDir}/rd-vulkan/shaders/tr_shade.hlsl"
 		"${SPDir}/rd-vulkan/shaders/tr_shade_calc.hlsl"
@@ -180,12 +182,43 @@ if(BuildSPRdVulkan OR BuildJK2SPRdVulkan)
 	list(APPEND SPRDVulkanRendererIncludeDirectories ${Vulkan_INCLUDE_DIR})
 	list(APPEND SPRDVulkanRendererLibraries          ${Vulkan_LIBRARIES})
 
-	# TODO: prefer dxc, which has better support for HLSL
-	find_program(GLSLANG_VALIDATOR NAMES glslangValidator REQUIRED)
+	set(SPRDVulkanRendererIncludeDirectories ${SPRDVulkanRendererIncludeDirectories} ${OpenJKLibDir})
+
+	# prefer dxc, which has better support for HLSL
 	include(DXC)
 
-	set(SPRDVulkanRendererIncludeDirectories ${SPRDVulkanRendererIncludeDirectories} ${OpenJKLibDir})
-    
+	function(add_sp_renderer_shaders_project ProjectName Label)
+		if(NOT TARGET ${ProjectName}_shaders)
+			set(DXC_OUTPUT_DIR "${SPRDVulkanShadersOutputDirectory}")
+
+			begin_dxc_target(${ProjectName}_shaders)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_blur.hlsl" SPIRV STAGE VS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_blur.hlsl" SPIRV STAGE PS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_blur_combine.hlsl" SPIRV STAGE VS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_blur_combine.hlsl" SPIRV STAGE PS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_dissolve.hlsl" SPIRV STAGE VS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_dissolve.hlsl" SPIRV STAGE PS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_fxaa.hlsl" SPIRV STAGE VS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_fxaa.hlsl" SPIRV STAGE PS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_shade.hlsl" SPIRV STAGE VS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_shade.hlsl" SPIRV STAGE PS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_shade_ghoul2.hlsl" SPIRV STAGE VS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_shade_md3.hlsl" SPIRV STAGE VS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_shadows.hlsl" SPIRV STAGE VS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_shadows.hlsl" SPIRV STAGE PS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_skybox.hlsl" SPIRV STAGE VS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_skybox.hlsl" SPIRV STAGE PS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_skybox_fog.hlsl" SPIRV STAGE PS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_sun.hlsl" SPIRV STAGE VS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_sun.hlsl" SPIRV STAGE PS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_wireframe.hlsl" SPIRV STAGE VS)
+			add_dxc_command(FILE "${SPDir}/rd-vulkan/shaders/tr_wireframe.hlsl" SPIRV STAGE PS)
+			end_dxc_target(${ProjectName}_shaders)
+
+			set_target_properties(${ProjectName}_shaders PROPERTIES PROJECT_LABEL "${Label} Shaders")
+		endif()
+	endfunction()
+
 	function(add_sp_renderer_project ProjectName Label EngineName InstallDir Component)
 		add_library(${ProjectName} SHARED ${SPRDVulkanFiles})
 		if(NOT MSVC)
@@ -228,29 +261,9 @@ if(BuildSPRdVulkan OR BuildJK2SPRdVulkan)
 
 		target_compile_features(${ProjectName} PRIVATE cxx_std_17)
 
-		# Compile shaders as a pre-build step
-		set(DXC_OUTPUT_DIR "${SPRDVulkanShadersOutputDirectory}")
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_blur.hlsl" SPIRV STAGE VS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_blur.hlsl" SPIRV STAGE PS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_blur_combine.hlsl" SPIRV STAGE VS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_blur_combine.hlsl" SPIRV STAGE PS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_dissolve.hlsl" SPIRV STAGE VS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_dissolve.hlsl" SPIRV STAGE PS)
-        add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_fxaa.hlsl" SPIRV STAGE VS)
-        add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_fxaa.hlsl" SPIRV STAGE PS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_shade.hlsl" SPIRV STAGE VS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_shade.hlsl" SPIRV STAGE PS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_shade_ghoul2.hlsl" SPIRV STAGE VS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_shade_md3.hlsl" SPIRV STAGE VS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_shadows.hlsl" SPIRV STAGE VS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_shadows.hlsl" SPIRV STAGE PS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_skybox.hlsl" SPIRV STAGE VS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_skybox.hlsl" SPIRV STAGE PS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_skybox_fog.hlsl" SPIRV STAGE PS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_sun.hlsl" SPIRV STAGE VS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_sun.hlsl" SPIRV STAGE PS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_wireframe.hlsl" SPIRV STAGE VS)
-		add_dxc_command(TARGET ${ProjectName} FILE "${SPDir}/rd-vulkan/shaders/tr_wireframe.hlsl" SPIRV STAGE PS)
+		# compile shaders
+		add_sp_renderer_shaders_project(${ProjectName} "${Label}")
+		add_dependencies(${ProjectName} ${ProjectName}_shaders)
 
 	endfunction(add_sp_renderer_project)
 
