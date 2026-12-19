@@ -123,7 +123,7 @@ float4 PS_Main( vertOutput_t i )
 	}
 
 	// read the alpha
-	alpha = tr_dissolveImage.Sample( tr_linearClampSampler, alphaTex ).r;
+	alpha = 1 - tr_dissolveImage.Sample( tr_linearClampSampler, alphaTex ).a;
 	if( alpha == 0 )
 		discard;
 

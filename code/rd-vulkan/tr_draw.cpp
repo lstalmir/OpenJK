@@ -365,8 +365,8 @@ typedef struct
 	VkDescriptorSetLayout	dissolvePipelineDescriptorSetLayout;
 	VkDescriptorSet			dissolvePipelineDescriptorSet;
 
-	VkPipelineLayout		dissolvePipelineLayout;
-	VkPipeline				dissolvePipeline;
+	pipelineLayout_t		dissolvePipelineLayout;
+	pipelineState_t			dissolvePipeline;
 
 } Dissolve_t;
 
@@ -390,13 +390,13 @@ static void RE_KillDissolve( qboolean deleteResources ) {
 			vkFreeDescriptorSets( vkState.device, vkState.descriptorPool, 1, &Dissolve.dissolvePipelineDescriptorSet );
 			Dissolve.dissolvePipelineDescriptorSet = VK_NULL_HANDLE;
 		}
-		if( Dissolve.dissolvePipelineLayout ) {
-			vkDestroyPipelineLayout( vkState.device, Dissolve.dissolvePipelineLayout, NULL );
-			Dissolve.dissolvePipelineLayout = VK_NULL_HANDLE;
+		if( Dissolve.dissolvePipelineLayout.handle ) {
+			vkDestroyPipelineLayout( vkState.device, Dissolve.dissolvePipelineLayout.handle, NULL );
+			Dissolve.dissolvePipelineLayout = {};
 		}
-		if( Dissolve.dissolvePipeline ) {
-			vkDestroyPipeline( vkState.device, Dissolve.dissolvePipeline, NULL );
-			Dissolve.dissolvePipeline = VK_NULL_HANDLE;
+		if( Dissolve.dissolvePipeline.handle ) {
+			vkDestroyPipeline( vkState.device, Dissolve.dissolvePipeline.handle, NULL );
+			Dissolve.dissolvePipeline = {};
 		}
 		if( Dissolve.pDissolve ) {
 			R_Images_DeleteImage( Dissolve.pDissolve );
@@ -414,8 +414,6 @@ static void RE_KillDissolve( qboolean deleteResources ) {
 // return = qtrue while still processing, for those interested...
 //
 qboolean RE_ProcessDissolve( void ) {
-	TR_UNIMPLEMENTED_FUNCTION_WARNING();
-#if 0
 	if (Dissolve.iStartTime)
 	{
 		if (Dissolve.bTouchNeeded)
@@ -436,8 +434,8 @@ qboolean RE_ProcessDissolve( void ) {
 
 		Dissolve.dissolveParms.percentage = (ri.Milliseconds() - Dissolve.iStartTime) / (1000.0f * fDISSOLVE_SECONDS);
 
-		Dissolve.dissolveParms.width = backEndData->frameBuffer->width;
-		Dissolve.dissolveParms.height = backEndData->frameBuffer->height;
+		Dissolve.dissolveParms.width = tres.postProcessFrameBuffer->width;
+		Dissolve.dissolveParms.height = tres.postProcessFrameBuffer->height;
 
 //		ri.Printf(PRINT_ALL,"iDissolvePercentage %d\n",Dissolve.dissolveParms.percentage);
 
@@ -451,12 +449,16 @@ qboolean RE_ProcessDissolve( void ) {
 			bufferMemoryBarrier.offset = 0;
 			bufferMemoryBarrier.size = sizeof( Dissolve.dissolveParms );
 
+			R_BindFrameBuffer( NULL );
 			vkCmdUpdateBuffer( backEndData->cmdbuf, Dissolve.dissolveParmsBuffer->buf, 0, sizeof( Dissolve.dissolveParms ), &Dissolve.dissolveParms );
 			vkCmdPipelineBarrier( backEndData->cmdbuf, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_DEPENDENCY_BY_REGION_BIT,
 				0, NULL, 1, &bufferMemoryBarrier, 0, NULL );
 
-			vkCmdBindPipeline( backEndData->cmdbuf, VK_PIPELINE_BIND_POINT_GRAPHICS, Dissolve.dissolvePipeline );
-			vkCmdBindDescriptorSets( backEndData->cmdbuf, VK_PIPELINE_BIND_POINT_GRAPHICS, Dissolve.dissolvePipelineLayout, 4, 1, &Dissolve.dissolvePipelineDescriptorSet, 0, NULL );
+			R_BindFrameBuffer( tres.postProcessFrameBuffer );
+			R_SetPipelineState( &Dissolve.dissolvePipeline );
+			R_BindDescriptorSet( TR_GLOBALS_SPACE, tres.commonDescriptorSet );
+			R_BindDescriptorSet( TR_SAMPLERS_SPACE, tres.samplerDescriptorSet );
+			R_BindDescriptorSet( TR_CUSTOM_SPACE_0, Dissolve.dissolvePipelineDescriptorSet );
 			vkCmdDraw( backEndData->cmdbuf, 3, 1, 0, 0 );
 		}
 
@@ -465,8 +467,6 @@ qboolean RE_ProcessDissolve( void ) {
 			RE_KillDissolve( qfalse ); // resources can't be freed if the previous frames haven't been rendered yet
 		}
 	}
-#endif
-	RE_KillDissolve( qfalse );
 
 	return qfalse;
 }
@@ -474,10 +474,8 @@ qboolean RE_ProcessDissolve( void ) {
 // return = qtrue(success) else fail, for those interested...
 //
 qboolean RE_InitDissolve( qboolean bForceCircularExtroWipe ) {
-	TR_UNIMPLEMENTED_FUNCTION_WARNING();
 	qboolean bReturn = qfalse;
 
-#if 0
 	if( tr.registered == qtrue ) { // ... stops it crashing during first cinematic before the menus... :-)
 
 		RE_KillDissolve( qfalse );	// kill any that are already running
@@ -492,6 +490,7 @@ qboolean RE_InitDissolve( qboolean bForceCircularExtroWipe ) {
 			// create the descriptor set layout
 			descriptorSetLayoutBuilder.addBinding( VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER );
 			descriptorSetLayoutBuilder.addBinding( VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE );
+			descriptorSetLayoutBuilder.addBinding( VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE );
 			descriptorSetLayoutBuilder.build( &Dissolve.dissolvePipelineDescriptorSetLayout );
 		}
 
@@ -499,18 +498,20 @@ qboolean RE_InitDissolve( qboolean bForceCircularExtroWipe ) {
 			VK_AllocateDescriptorSet( Dissolve.dissolvePipelineDescriptorSetLayout, &Dissolve.dissolvePipelineDescriptorSet );
 		}
 
-		if( Dissolve.dissolvePipelineLayout == VK_NULL_HANDLE ) {
+		if( Dissolve.dissolvePipelineLayout.handle == VK_NULL_HANDLE ) {
 			CPipelineLayoutBuilder pipelineLayoutBuilder;
 
 			// create the pipeline layout
+			pipelineLayoutBuilder.addDescriptorSetLayout( VK_NULL_HANDLE );
 			pipelineLayoutBuilder.addDescriptorSetLayout( Dissolve.dissolvePipelineDescriptorSetLayout );
 			pipelineLayoutBuilder.build( &Dissolve.dissolvePipelineLayout );
 		}
 
-		if( Dissolve.dissolvePipeline == VK_NULL_HANDLE ) {
+		if( Dissolve.dissolvePipeline.handle == VK_NULL_HANDLE ) {
 			CPipelineBuilder pipelineBuilder;
-			pipelineBuilder.pipelineCreateInfo.layout = Dissolve.dissolvePipelineLayout;
-			pipelineBuilder.pipelineCreateInfo.renderPass = tr.postProcessFrameBuffer->renderPass;
+			pipelineBuilder.layout = &Dissolve.dissolvePipelineLayout;
+			pipelineBuilder.pipelineCreateInfo.layout = Dissolve.dissolvePipelineLayout.handle;
+			pipelineBuilder.pipelineCreateInfo.renderPass = tres.postProcessFrameBuffer->renderPass;
 
 			// shaders
 			pipelineBuilder.setShader( VK_SHADER_STAGE_VERTEX_BIT, tr_dissolve_VS );
@@ -534,6 +535,9 @@ qboolean RE_InitDissolve( qboolean bForceCircularExtroWipe ) {
 			pipelineBuilder.depthStencil.depthTestEnable = VK_FALSE;
 			pipelineBuilder.depthStencil.depthWriteEnable = VK_FALSE;
 
+			// disable culling
+			pipelineBuilder.rasterization.cullMode = VK_CULL_MODE_NONE;
+
 			pipelineBuilder.build( &Dissolve.dissolvePipeline );
 		}
 
@@ -547,13 +551,13 @@ qboolean RE_InitDissolve( qboolean bForceCircularExtroWipe ) {
 			}
 
 			Dissolve.pImage = R_CreateTransientImage(	"*DissolveImage",
-														tr.screenshotImage->width,
-														tr.screenshotImage->height,
-														tr.screenshotImage->internalFormat,
+														tres.screenshotImage->width,
+														tres.screenshotImage->height,
+														tres.screenshotImage->internalFormat,
 														VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE );
 
 			VK_SetImageLayout( Dissolve.pImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT );
-			VK_CopyImage( Dissolve.pImage, tr.screenshotImage );
+			VK_CopyImage( Dissolve.pImage, tres.screenshotImage );
 
 			// transition the image to read-only optimal layout
 			VK_SetImageLayout( Dissolve.pImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_SHADER_READ_BIT );
@@ -677,7 +681,6 @@ qboolean RE_InitDissolve( qboolean bForceCircularExtroWipe ) {
 			writer.flush();
 		}
 	}
-#endif
 
 	return bReturn;
 }
