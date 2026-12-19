@@ -148,6 +148,7 @@ typedef struct image_s {
 	
 	VkImage				tex;
 	VkImageView			texview;
+	VkImageView			texrtview;
 
 	VmaAllocation		allocation;
 

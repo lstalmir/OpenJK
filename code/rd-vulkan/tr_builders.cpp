@@ -616,7 +616,7 @@ void CFrameBufferBuilder::build( frameBuffer_t **frameBuffer ) {
 			fb->images[i].i = R_CreateTransientImage( va( "*%s[%d]", name, i ), width, height, attachmentDescriptions[i].format, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE );
 		}
 		fb->images[i].layout = attachmentDescriptions[i].initialLayout;
-		framebufferAttachments[i] = fb->images[i].i->texview;
+		framebufferAttachments[i] = fb->images[i].i->texrtview;
 	}
 
 	fb->depthBufferIndex = depthBufferIndex;

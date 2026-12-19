@@ -1092,6 +1092,10 @@ static void VK_DeleteImageContents( image_t *pImage ) {
 		vkDestroyImageView( vkState.device, pImage->texview, NULL );
 		pImage->texview = VK_NULL_HANDLE;
 	}
+	if( pImage->texrtview ) {
+		vkDestroyImageView( vkState.device, pImage->texrtview, NULL );
+		pImage->texview = VK_NULL_HANDLE;
+	}
 	if( pImage->tex ) {
 		vmaDestroyImage( vkState.allocator, pImage->tex, pImage->allocation );
 		pImage->tex = VK_NULL_HANDLE;
@@ -1317,7 +1321,7 @@ static void VK_AllocImageContents( image_t *image ) {
 	tr_dbg( VK_SetDebugObjectName( image->tex, VK_OBJECT_TYPE_IMAGE, image->imgName.c_str ) );
 	tr_dbg( vmaSetAllocationName( vkState.allocator, image->allocation, image->imgName.c_str ) );
 
-	if( image->usage & ( VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT ) ) {
+	if( image->usage & ( VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT ) ) {
 		VkImageViewCreateInfo imageViewCreateInfo = {};
 
 		// create an image view
@@ -1326,6 +1330,26 @@ static void VK_AllocImageContents( image_t *image ) {
 		imageViewCreateInfo.image = image->tex;
 		imageViewCreateInfo.format = image->internalFormat;
 		imageViewCreateInfo.subresourceRange.aspectMask = image->allAspectFlags;
+		imageViewCreateInfo.subresourceRange.levelCount = 1;
+		imageViewCreateInfo.subresourceRange.layerCount = 1;
+
+		res = vkCreateImageView( vkState.device, &imageViewCreateInfo, NULL, &image->texrtview );
+		if( res != VK_SUCCESS ) {
+			Com_Error( ERR_FATAL, "VK_InitImage: failed to create VkImageView object (%d)\n", res );
+		}
+
+		tr_dbg( VK_SetDebugObjectName( image->texrtview, VK_OBJECT_TYPE_IMAGE_VIEW, image->imgName.c_str ) );
+	}
+
+	if( image->usage & ( VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT ) ) {
+		VkImageViewCreateInfo imageViewCreateInfo = {};
+
+		// create an image view
+		imageViewCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+		imageViewCreateInfo.viewType = image->cube ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D;
+		imageViewCreateInfo.image = image->tex;
+		imageViewCreateInfo.format = image->internalFormat;
+		imageViewCreateInfo.subresourceRange.aspectMask = image->allAspectFlags & ( VK_IMAGE_ASPECT_COLOR_BIT | VK_IMAGE_ASPECT_DEPTH_BIT );
 		imageViewCreateInfo.subresourceRange.levelCount = VK_REMAINING_MIP_LEVELS;
 		imageViewCreateInfo.subresourceRange.layerCount = VK_REMAINING_ARRAY_LAYERS;
 
@@ -1336,19 +1360,16 @@ static void VK_AllocImageContents( image_t *image ) {
 
 		tr_dbg( VK_SetDebugObjectName( image->texview, VK_OBJECT_TYPE_IMAGE_VIEW, image->imgName.c_str ) );
 
-		if( image->usage & ( VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT ) ) {
-
-			if( !image->descriptorSet ) {
-				// allocate a descriptor set for the texture
-				VK_AllocateDescriptorSet( vkState.textureDescriptorSetLayout, &image->descriptorSet );
-				tr_dbg( VK_SetDebugObjectName( image->descriptorSet, VK_OBJECT_TYPE_DESCRIPTOR_SET, image->imgName.c_str ) );
-			}
-
-			CDescriptorSetWriter descriptorSetWriter( image->descriptorSet );
-			descriptorSetWriter.writeImage( 0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, image );
-			descriptorSetWriter.writeSampler( 1, ( image->wrapClampMode == VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE ) ? vkState.clampModeSampler : vkState.wrapModeSampler );
-			descriptorSetWriter.flush();
+		if( !image->descriptorSet ) {
+			// allocate a descriptor set for the texture
+			VK_AllocateDescriptorSet( vkState.textureDescriptorSetLayout, &image->descriptorSet );
+			tr_dbg( VK_SetDebugObjectName( image->descriptorSet, VK_OBJECT_TYPE_DESCRIPTOR_SET, image->imgName.c_str ) );
 		}
+
+		CDescriptorSetWriter descriptorSetWriter( image->descriptorSet );
+		descriptorSetWriter.writeImage( 0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, image );
+		descriptorSetWriter.writeSampler( 1, ( image->wrapClampMode == VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE ) ? vkState.clampModeSampler : vkState.wrapModeSampler );
+		descriptorSetWriter.flush();
 	}
 
 	image->numMipMaps = imageCreateInfo.mipLevels;
